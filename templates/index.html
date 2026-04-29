@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>英语学习助手</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="navbar-brand" href="/">
+    <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="28" height="28" rx="8" fill="#0071e3"/>
+      <path d="M8 20L11.5 8h5L20 20h-3l-.7-2.5h-4.6L11 20H8zm4.3-5h3.4l-1.7-6-1.7 6z" fill="white"/>
+    </svg>
+    英语学习助手
+  </a>
+  <ul class="navbar-nav">
+    <li><a href="/">首页</a></li>
+    <li><a href="/words">单词管理</a></li>
+    <li><a href="/quiz">单词测验</a></li>
+    <li><a href="/reading">阅读理解</a></li>
+    <li><a href="/settings">设置</a></li>
+  </ul>
+</nav>
+
+<div class="main-content">
+  <div class="hero page-enter">
+    <h1>高效英语学习<br>从今天开始</h1>
+    <p>科学的词根拆解记忆 · 智能答题训练 · AI 生成阅读材料 · Edge TTS 语音朗读</p>
+    <a href="/words" class="btn btn-primary btn-lg">开始学习</a>
+  </div>
+
+  <div class="feature-grid page-enter">
+    <a href="/words" class="feature-card">
+      <div class="icon icon-blue">📚</div>
+      <h3>单词管理</h3>
+      <p>批量导入单词，自动拆分前缀·词根·后缀，按词根系统化归类记忆。</p>
+    </a>
+    <a href="/quiz" class="feature-card">
+      <div class="icon icon-green">🧠</div>
+      <h3>单词测验</h3>
+      <p>中文释义选择题，相近词干扰项，智能进度保存，正确率统计分析。</p>
+    </a>
+    <a href="/reading" class="feature-card">
+      <div class="icon icon-orange">📖</div>
+      <h3>阅读理解</h3>
+      <p>AI 自动生成英文短文及配套题目，按难度分级，提交后获得详细讲解。</p>
+    </a>
+    <a href="/settings" class="feature-card">
+      <div class="icon icon-purple">⚙️</div>
+      <h3>设置中心</h3>
+      <p>配置 OpenAI API Key、TTS 语音偏好、学习目标等个性化参数。</p>
+    </a>
+  </div>
+
+  <!-- 统计卡片 -->
+  <div class="card" style="margin-top:2rem;">
+    <div class="card-header">
+      <h2 class="card-title">学习概况</h2>
+    </div>
+    <div id="stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1.5rem;">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/app.js"></script>
+<script>
+async function loadStats() {
+  try {
+    const [words, history] = await Promise.all([
+      API.get('/api/words/?per_page=1'),
+      API.get('/api/quiz/history'),
+    ]);
+
+    const totalWords = words.total || 0;
+    const quizCount = history.length || 0;
+    const avgAccuracy = quizCount > 0
+      ? (history.reduce((s, h) => s + h.accuracy_rate, 0) / quizCount).toFixed(1)
+      : 0;
+
+    document.getElementById('stats').innerHTML = `
+      <div style="text-align:center;">
+        <div style="font-size:2.5rem;font-weight:700;color:var(--accent)">${totalWords}</div>
+        <div style="font-size:0.85rem;color:var(--text-secondary);margin-top:4px">已收录单词</div>
+      </div>
+      <div style="text-align:center;">
+        <div style="font-size:2.5rem;font-weight:700;color:var(--success)">${quizCount}</div>
+        <div style="font-size:0.85rem;color:var(--text-secondary);margin-top:4px">完成测验</div>
+      </div>
+      <div style="text-align:center;">
+        <div style="font-size:2.5rem;font-weight:700;color:var(--warning)">${avgAccuracy}%</div>
+        <div style="font-size:0.85rem;color:var(--text-secondary);margin-top:4px">平均正确率</div>
+      </div>
+    `;
+  } catch (e) {
+    document.getElementById('stats').innerHTML = '<p style="color:var(--text-tertiary);padding:1rem;">暂无统计数据</p>';
+  }
+}
+loadStats();
+</script>
+</body>
+</html>

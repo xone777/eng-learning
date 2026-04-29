@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>设置 - 英语学习助手</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="navbar-brand" href="/">
+    <svg viewBox="0 0 28 28" fill="none"><rect width="28" height="28" rx="8" fill="#0071e3"/><path d="M8 20L11.5 8h5L20 20h-3l-.7-2.5h-4.6L11 20H8zm4.3-5h3.4l-1.7-6-1.7 6z" fill="white"/></svg>
+    英语学习助手
+  </a>
+  <ul class="navbar-nav">
+    <li><a href="/">首页</a></li>
+    <li><a href="/words">单词管理</a></li>
+    <li><a href="/quiz">单词测验</a></li>
+    <li><a href="/reading">阅读理解</a></li>
+    <li><a href="/settings">设置</a></li>
+  </ul>
+</nav>
+
+<div class="main-content page-enter" style="max-width:640px">
+
+  <div class="card">
+    <div class="card-header">
+      <h1 class="card-title">⚙️ 设置中心</h1>
+    </div>
+
+    <h3 style="font-size:0.95rem;font-weight:600;color:var(--text-secondary);margin-bottom:1rem;padding-bottom:8px;border-bottom:1px solid var(--border-light);">AI 接口配置</h3>
+
+    <div class="form-group">
+      <label class="form-label">OpenAI API Key</label>
+      <input class="form-input" type="password" id="s-api-key" placeholder="sk-...">
+      <p style="font-size:0.8rem;color:var(--text-tertiary);margin-top:4px;">用于 AI 阅读理解短文生成及评测（本地存储，不会上传）</p>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">API Base URL</label>
+      <input class="form-input" id="s-api-base" placeholder="https://api.openai.com/v1">
+      <p style="font-size:0.8rem;color:var(--text-tertiary);margin-top:4px;">支持任何 OpenAI 兼容接口，如国内代理或本地部署</p>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">模型名称</label>
+      <input class="form-input" id="s-model" placeholder="gpt-3.5-turbo">
+    </div>
+
+    <h3 style="font-size:0.95rem;font-weight:600;color:var(--text-secondary);margin:1.5rem 0 1rem;padding-bottom:8px;border-bottom:1px solid var(--border-light);">语音设置</h3>
+
+    <div class="form-group">
+      <label class="form-label">TTS 语音</label>
+      <select class="form-select" id="s-tts-voice">
+        <option value="en-US-AriaNeural">Aria - 美音女声</option>
+        <option value="en-US-DavisNeural">Davis - 美音男声</option>
+        <option value="en-US-JennyNeural">Jenny - 美音女声</option>
+        <option value="en-US-GuyNeural">Guy - 美音男声</option>
+        <option value="en-GB-SoniaNeural">Sonia - 英音女声</option>
+        <option value="en-GB-RyanNeural">Ryan - 英音男声</option>
+        <option value="en-AU-NatashaNeural">Natasha - 澳音女声</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">语速</label>
+      <select class="form-select" id="s-tts-rate">
+        <option value="-20%">慢速</option>
+        <option value="+0%" selected>正常</option>
+        <option value="+15%">较快</option>
+        <option value="+30%">快速</option>
+      </select>
+    </div>
+
+    <div style="margin-top:0.5rem;">
+      <button class="btn btn-secondary btn-sm" onclick="testTTS()">🔊 测试语音</button>
+    </div>
+
+    <h3 style="font-size:0.95rem;font-weight:600;color:var(--text-secondary);margin:1.5rem 0 1rem;padding-bottom:8px;border-bottom:1px solid var(--border-light);">数据管理</h3>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <button class="btn btn-secondary btn-sm" onclick="clearAudioCache()">🗑 清除语音缓存</button>
+    </div>
+
+    <div style="margin-top:2rem;display:flex;gap:10px;">
+      <button class="btn btn-primary" onclick="saveSettings()">保存设置</button>
+      <button class="btn btn-secondary" onclick="loadSettings()">重置</button>
+    </div>
+
+  </div>
+
+  <!-- 关于 -->
+  <div class="card">
+    <h3 style="font-size:1rem;font-weight:600;margin-bottom:0.5rem;">关于</h3>
+    <p style="font-size:0.9rem;color:var(--text-secondary);line-height:1.7;">
+      英语学习助手 v1.0 · 本地运行<br>
+      基于 Flask + SQLite + Edge TTS + OpenAI API<br>
+      Apple 风格极简设计
+    </p>
+  </div>
+
+</div>
+
+<script src="/static/js/app.js"></script>
+<script>
+const SETTINGS_KEY = 'eng_settings';
+
+function loadSettings() {
+  const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+  document.getElementById('s-api-key').value = s.openai_api_key || '';
+  document.getElementById('s-api-base').value = s.openai_api_base || '';
+  document.getElementById('s-model').value = s.openai_model || 'gpt-3.5-turbo';
+  document.getElementById('s-tts-voice').value = s.tts_voice || 'en-US-AriaNeural';
+  document.getElementById('s-tts-rate').value = s.tts_rate || '+0%';
+}
+
+async function saveSettings() {
+  const s = {
+    openai_api_key: document.getElementById('s-api-key').value.trim(),
+    openai_api_base: document.getElementById('s-api-base').value.trim() || 'https://api.openai.com/v1',
+    openai_model: document.getElementById('s-model').value.trim() || 'gpt-3.5-turbo',
+    tts_voice: document.getElementById('s-tts-voice').value,
+    tts_rate: document.getElementById('s-tts-rate').value,
+  };
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+
+  // 同步到服务端（用于 AI 功能）
+  try {
+    await API.post('/api/settings', s);
+  } catch {}
+
+  Toast.success('设置已保存');
+}
+
+async function testTTS() {
+  const voice = document.getElementById('s-tts-voice').value;
+  const rate = document.getElementById('s-tts-rate').value;
+  const btn = event.currentTarget;
+  try {
+    const res = await API.post('/api/tts/', {
+      text: 'Hello! This is a test of the English Learning Assistant voice system.',
+      voice, rate
+    });
+    const audio = new Audio(res.audio_url);
+    audio.play();
+    Toast.info('语音测试播放中...');
+  } catch (e) {
+    Toast.error('语音测试失败: ' + e.message);
+  }
+}
+
+async function clearAudioCache() {
+  if (!confirm('确定清除所有语音缓存文件？')) return;
+  try {
+    await API.post('/api/tts/clear-cache', {});
+    Toast.success('缓存已清除');
+  } catch (e) {
+    Toast.error(e.message);
+  }
+}
+
+// 初始加载
+loadSettings();
+</script>
+</body>
+</html>

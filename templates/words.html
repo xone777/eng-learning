@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>单词管理 - 英语学习助手</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+.toolbar { display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:1.5rem; }
+.toolbar .search-wrap { flex:1;min-width:200px;position:relative; }
+.toolbar .search-wrap input { padding-left:36px; }
+.toolbar .search-wrap::before { content:'🔍';position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:0.9rem; }
+.word-card { background:var(--bg-primary);border:1px solid var(--border-light);border-radius:var(--radius);padding:1.25rem 1.5rem;margin-bottom:12px;display:flex;align-items:center;gap:1rem;transition:var(--transition); }
+.word-card:hover { box-shadow:var(--shadow);border-color:var(--border); }
+.word-main { flex:1;min-width:0; }
+.word-name { font-size:1.15rem;font-weight:600;display:flex;align-items:center;gap:8px; }
+.word-translation { font-size:0.9rem;color:var(--text-secondary);margin-top:4px; }
+.word-phonetic { font-size:0.82rem;color:var(--text-tertiary);margin-top:2px; }
+.word-structure { display:flex;gap:6px;margin-top:8px;flex-wrap:wrap; }
+.word-actions { display:flex;gap:6px;flex-shrink:0; }
+.root-chip { display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;background:var(--bg-secondary);border:1px solid var(--border-light);cursor:pointer;font-size:0.85rem;transition:var(--transition); }
+.root-chip:hover,.root-chip.active { background:var(--accent-light);border-color:var(--accent);color:var(--accent); }
+.tab-bar { display:flex;gap:0;border-bottom:1px solid var(--border-light);margin-bottom:1.5rem; }
+.tab-btn { padding:10px 20px;border:none;background:none;font-size:0.9rem;font-family:var(--font-main);cursor:pointer;color:var(--text-secondary);border-bottom:2px solid transparent;transition:var(--transition);margin-bottom:-1px; }
+.tab-btn.active { color:var(--accent);border-bottom-color:var(--accent);font-weight:500; }
+.pagination { display:flex;gap:8px;align-items:center;justify-content:center;padding:1.5rem 0; }
+.page-btn { width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:var(--bg-primary);cursor:pointer;font-size:0.9rem;transition:var(--transition);display:flex;align-items:center;justify-content:center; }
+.page-btn:hover,.page-btn.active { background:var(--accent);color:white;border-color:var(--accent); }
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="navbar-brand" href="/">
+    <svg viewBox="0 0 28 28" fill="none"><rect width="28" height="28" rx="8" fill="#0071e3"/><path d="M8 20L11.5 8h5L20 20h-3l-.7-2.5h-4.6L11 20H8zm4.3-5h3.4l-1.7-6-1.7 6z" fill="white"/></svg>
+    英语学习助手
+  </a>
+  <ul class="navbar-nav">
+    <li><a href="/">首页</a></li>
+    <li><a href="/words">单词管理</a></li>
+    <li><a href="/quiz">单词测验</a></li>
+    <li><a href="/reading">阅读理解</a></li>
+    <li><a href="/settings">设置</a></li>
+  </ul>
+</nav>
+
+<div class="main-content page-enter">
+  <div class="card">
+    <div class="card-header">
+      <h1 class="card-title">单词管理</h1>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-secondary btn-sm" onclick="showImportModal()">📥 批量导入</button>
+        <button class="btn btn-primary btn-sm" onclick="showAddModal()">+ 添加单词</button>
+      </div>
+    </div>
+
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="list" onclick="switchTab('list',this)">全部单词</button>
+      <button class="tab-btn" data-tab="roots" onclick="switchTab('roots',this)">词根分类</button>
+    </div>
+
+    <!-- 全部单词 -->
+    <div id="tab-list">
+      <div class="toolbar">
+        <div class="search-wrap">
+          <input type="text" class="form-input" id="searchInput" placeholder="搜索单词或释义..." oninput="debounceSearch()">
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="clearSearch()">清除</button>
+        <span id="word-count" style="color:var(--text-tertiary);font-size:0.85rem;"></span>
+      </div>
+      <div id="word-list"><div class="loading"><div class="spinner"></div><span>加载中...</span></div></div>
+      <div id="pagination"></div>
+    </div>
+
+    <!-- 词根分类 -->
+    <div id="tab-roots" style="display:none;">
+      <div id="roots-loading" class="loading"><div class="spinner"></div><span>加载中...</span></div>
+      <div id="roots-grid" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:1.5rem;"></div>
+      <div id="root-words"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 添加单词 Modal -->
+<div id="add-modal" style="display:none;">
+<div class="modal-overlay" onclick="if(event.target===this)closeAddModal()">
+<div class="modal">
+  <h2 class="modal-title">添加单词</h2>
+  <form id="add-form">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+      <div class="form-group" style="grid-column:1/-1">
+        <label class="form-label">单词 *</label>
+        <input class="form-input" id="f-word" required placeholder="e.g. inspect">
+      </div>
+      <div class="form-group" style="grid-column:1/-1">
+        <label class="form-label">中文释义 *</label>
+        <input class="form-input" id="f-translation" required placeholder="e.g. 检查，视察">
+      </div>
+      <div class="form-group">
+        <label class="form-label">前缀</label>
+        <input class="form-input" id="f-prefix" placeholder="e.g. in">
+      </div>
+      <div class="form-group">
+        <label class="form-label">词根</label>
+        <input class="form-input" id="f-root" placeholder="e.g. spect">
+      </div>
+      <div class="form-group">
+        <label class="form-label">后缀</label>
+        <input class="form-input" id="f-suffix" placeholder="e.g. tion">
+      </div>
+      <div class="form-group">
+        <label class="form-label">音标</label>
+        <input class="form-input" id="f-phonetic" placeholder="e.g. /ɪnˈspekt/">
+      </div>
+      <div class="form-group" style="grid-column:1/-1">
+        <label class="form-label">例句</label>
+        <input class="form-input" id="f-example" placeholder="e.g. The inspector will inspect the building.">
+      </div>
+      <div class="form-group" style="grid-column:1/-1">
+        <label class="form-label">例句翻译</label>
+        <input class="form-input" id="f-example-trans" placeholder="e.g. 检查员将检查这栋建筑。">
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:1rem;">
+      <button type="button" class="btn btn-secondary" onclick="closeAddModal()">取消</button>
+      <button type="submit" class="btn btn-primary">保存</button>
+    </div>
+  </form>
+</div>
+</div>
+</div>
+
+<!-- 导入 Modal -->
+<div id="import-modal" style="display:none;">
+<div class="modal-overlay" onclick="if(event.target===this)closeImportModal()">
+<div class="modal">
+  <h2 class="modal-title">批量导入单词</h2>
+  <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:1rem;">
+    支持 CSV 格式（每行：单词,释义,音标,例句,例句翻译）<br>
+    或 TXT 格式（每行：单词,释义）
+  </p>
+  <div class="form-group">
+    <label class="form-label">选择文件</label>
+    <input type="file" class="form-input" id="import-file" accept=".csv,.txt">
+  </div>
+  <div id="import-result" style="display:none;padding:12px;border-radius:var(--radius);background:var(--bg-secondary);font-size:0.9rem;margin-top:8px;"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:1rem;">
+    <button class="btn btn-secondary" onclick="closeImportModal()">取消</button>
+    <button class="btn btn-primary" onclick="doImport()">导入</button>
+  </div>
+</div>
+</div>
+</div>
+
+<script src="/static/js/app.js"></script>
+<script>
+let currentPage = 1;
+const perPage = 15;
+let searchTimer = null;
+let currentTab = 'list';
+
+// ---- 标签切换 ----
+function switchTab(tab, el) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-list').style.display = tab === 'list' ? '' : 'none';
+  document.getElementById('tab-roots').style.display = tab === 'roots' ? '' : 'none';
+  if (tab === 'roots') loadRoots();
+}
+
+// ---- 单词列表 ----
+async function loadWords(page = 1) {
+  currentPage = page;
+  const search = document.getElementById('searchInput').value.trim();
+  const url = `/api/words/?page=${page}&per_page=${perPage}${search ? '&search=' + encodeURIComponent(search) : ''}`;
+  const container = document.getElementById('word-list');
+  try {
+    const data = await API.get(url);
+    document.getElementById('word-count').textContent = `共 ${data.total} 个单词`;
+    if (data.words.length === 0) {
+      container.innerHTML = '<div class="empty-state"><p>暂无单词，点击右上角添加或导入</p></div>';
+    } else {
+      container.innerHTML = data.words.map(w => `
+        <div class="word-card">
+          <div class="word-main">
+            <div class="word-name">
+              <span>${w.word}</span>
+              <span style="font-size:0.78rem;color:var(--text-tertiary);">${w.phonetic || ''}</span>
+            </div>
+            <div class="word-translation">${w.translation}</div>
+            <div class="word-structure">${renderWordStructure(w)}</div>
+            ${w.example ? `<div style="font-size:0.82rem;color:var(--text-tertiary);margin-top:6px;font-style:italic;">${w.example}</div>` : ''}
+          </div>
+          <div class="word-actions">
+            <button class="tts-btn" title="朗读单词" onclick="TTS.play('${w.word.replace(/'/g,"\\'")}', this)">
+              ${TTSIcon}
+            </button>
+            ${w.example ? `<button class="tts-btn" title="朗读例句" onclick="TTS.play('${w.example.replace(/'/g,"\\'")}', this)">${TTSIcon}</button>` : ''}
+            <button class="btn btn-secondary btn-sm" onclick="editWord(${JSON.stringify(w).replace(/"/g,'&quot;')})">编辑</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteWord(${w.id},'${w.word}')">删除</button>
+          </div>
+        </div>`).join('');
+    }
+    renderPagination(data.pages, page);
+  } catch (e) {
+    container.innerHTML = '<div class="empty-state"><p style="color:var(--error)">加载失败: ' + e.message + '</p></div>';
+  }
+}
+
+function renderPagination(pages, current) {
+  if (pages <= 1) { document.getElementById('pagination').innerHTML = ''; return; }
+  let html = '';
+  for (let i = 1; i <= pages; i++) {
+    if (i === 1 || i === pages || Math.abs(i - current) <= 2) {
+      html += `<button class="page-btn ${i === current ? 'active' : ''}" onclick="loadWords(${i})">${i}</button>`;
+    } else if (Math.abs(i - current) === 3) {
+      html += '<span style="padding:0 4px;color:var(--text-tertiary)">…</span>';
+    }
+  }
+  document.getElementById('pagination').innerHTML = html;
+}
+
+function debounceSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => loadWords(1), 400);
+}
+
+function clearSearch() {
+  document.getElementById('searchInput').value = '';
+  loadWords(1);
+}
+
+// ---- 词根分类 ----
+async function loadRoots() {
+  document.getElementById('roots-loading').style.display = 'flex';
+  document.getElementById('roots-grid').innerHTML = '';
+  document.getElementById('root-words').innerHTML = '';
+  try {
+    const roots = await API.get('/api/words/roots');
+    document.getElementById('roots-loading').style.display = 'none';
+    document.getElementById('roots-grid').innerHTML = roots.map(r => `
+      <div class="root-chip" onclick="loadRootWords('${r.root}', this)">
+        <strong>${r.root}</strong>
+        ${r.description ? `<span style="color:var(--text-secondary)">${r.description}</span>` : ''}
+        <span class="badge badge-blue">${r.word_count}</span>
+      </div>`).join('');
+  } catch (e) {
+    document.getElementById('roots-loading').style.display = 'none';
+    Toast.error('加载词根失败: ' + e.message);
+  }
+}
+
+async function loadRootWords(root, chip) {
+  document.querySelectorAll('.root-chip').forEach(c => c.classList.remove('active'));
+  chip.classList.add('active');
+  const container = document.getElementById('root-words');
+  container.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    const words = await API.get(`/api/words/roots/${root}`);
+    container.innerHTML = `
+      <h3 style="font-size:1rem;font-weight:600;margin-bottom:1rem;color:var(--text-secondary)">词根「${root}」相关单词（${words.length} 个）</h3>
+      ${words.map(w => `
+        <div class="word-card">
+          <div class="word-main">
+            <div class="word-name">${w.word} <span style="font-size:0.78rem;color:var(--text-tertiary)">${w.phonetic || ''}</span></div>
+            <div class="word-translation">${w.translation}</div>
+            <div class="word-structure">${renderWordStructure(w)}</div>
+          </div>
+          <button class="tts-btn" onclick="TTS.play('${w.word.replace(/'/g,"\\'")}', this)">${TTSIcon}</button>
+        </div>`).join('')}`;
+  } catch (e) {
+    container.innerHTML = '<p style="color:var(--error)">加载失败</p>';
+  }
+}
+
+// ---- 添加/编辑 ----
+function showAddModal() {
+  document.getElementById('add-form').reset();
+  document.getElementById('add-form').dataset.editId = '';
+  document.querySelector('#add-modal .modal-title').textContent = '添加单词';
+  document.getElementById('add-modal').style.display = '';
+}
+
+function closeAddModal() { document.getElementById('add-modal').style.display = 'none'; }
+
+function editWord(w) {
+  showAddModal();
+  document.querySelector('#add-modal .modal-title').textContent = '编辑单词';
+  document.getElementById('f-word').value = w.word;
+  document.getElementById('f-translation').value = w.translation;
+  document.getElementById('f-prefix').value = w.prefix || '';
+  document.getElementById('f-root').value = w.root || '';
+  document.getElementById('f-suffix').value = w.suffix || '';
+  document.getElementById('f-phonetic').value = w.phonetic || '';
+  document.getElementById('f-example').value = w.example || '';
+  document.getElementById('f-example-trans').value = w.example_translation || '';
+  document.getElementById('add-form').dataset.editId = w.id;
+}
+
+document.getElementById('add-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const editId = document.getElementById('add-form').dataset.editId;
+  const payload = {
+    word: document.getElementById('f-word').value.trim().toLowerCase(),
+    translation: document.getElementById('f-translation').value.trim(),
+    prefix: document.getElementById('f-prefix').value.trim(),
+    root: document.getElementById('f-root').value.trim(),
+    suffix: document.getElementById('f-suffix').value.trim(),
+    phonetic: document.getElementById('f-phonetic').value.trim(),
+    example: document.getElementById('f-example').value.trim(),
+    example_translation: document.getElementById('f-example-trans').value.trim(),
+  };
+  try {
+    if (editId) {
+      await API.put(`/api/words/${editId}`, payload);
+      Toast.success('更新成功');
+    } else {
+      await API.post('/api/words/', payload);
+      Toast.success('添加成功');
+    }
+    closeAddModal();
+    loadWords(currentPage);
+  } catch (e) {
+    Toast.error(e.message);
+  }
+});
+
+async function deleteWord(id, word) {
+  if (!confirm(`确定删除单词「${word}」？`)) return;
+  try {
+    await API.delete(`/api/words/${id}`);
+    Toast.success('删除成功');
+    loadWords(currentPage);
+  } catch (e) {
+    Toast.error(e.message);
+  }
+}
+
+// ---- 导入 ----
+function showImportModal() { document.getElementById('import-modal').style.display = ''; }
+function closeImportModal() { document.getElementById('import-modal').style.display = 'none'; }
+
+async function doImport() {
+  const file = document.getElementById('import-file').files[0];
+  if (!file) { Toast.error('请先选择文件'); return; }
+  const formData = new FormData();
+  formData.append('file', file);
+  try {
+    const res = await fetch('/api/words/import', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    const r = document.getElementById('import-result');
+    r.style.display = '';
+    r.innerHTML = `✅ 导入完成：成功 <strong>${data.imported}</strong> 条，跳过重复 ${data.skipped} 条`;
+    loadWords(1);
+  } catch (e) {
+    Toast.error('导入失败: ' + e.message);
+  }
+}
+
+// 初始加载
+loadWords(1);
+</script>
+</body>
+</html>

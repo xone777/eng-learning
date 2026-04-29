@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>单词测验 - 英语学习助手</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+.quiz-container { max-width:680px;margin:0 auto; }
+.quiz-header { text-align:center;padding:2rem 0 1.5rem; }
+.quiz-question { font-size:1.5rem;font-weight:600;text-align:center;margin:1.5rem 0;min-height:50px; }
+.quiz-translation { font-size:2rem;font-weight:700;text-align:center;margin:1rem 0;color:var(--accent); }
+.quiz-progress-info { display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;font-size:0.85rem;color:var(--text-secondary); }
+.result-panel { text-align:center;padding:3rem 2rem; }
+.result-score { font-size:4rem;font-weight:700;color:var(--accent);line-height:1; }
+.result-label { font-size:1rem;color:var(--text-secondary);margin-top:8px; }
+.wrong-list { text-align:left;margin-top:2rem; }
+.wrong-item { display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border-light); }
+.config-form { background:var(--bg-secondary);border-radius:var(--radius-lg);padding:2rem;margin-bottom:2rem; }
+.config-row { display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap; }
+.config-row .form-group { flex:1;min-width:150px; }
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="navbar-brand" href="/">
+    <svg viewBox="0 0 28 28" fill="none"><rect width="28" height="28" rx="8" fill="#0071e3"/><path d="M8 20L11.5 8h5L20 20h-3l-.7-2.5h-4.6L11 20H8zm4.3-5h3.4l-1.7-6-1.7 6z" fill="white"/></svg>
+    英语学习助手
+  </a>
+  <ul class="navbar-nav">
+    <li><a href="/">首页</a></li>
+    <li><a href="/words">单词管理</a></li>
+    <li><a href="/quiz">单词测验</a></li>
+    <li><a href="/reading">阅读理解</a></li>
+    <li><a href="/settings">设置</a></li>
+  </ul>
+</nav>
+
+<div class="main-content page-enter">
+  <div class="quiz-container">
+
+    <!-- 开始界面 -->
+    <div id="start-panel" class="card">
+      <div class="quiz-header">
+        <div style="font-size:3rem;margin-bottom:0.5rem">🧠</div>
+        <h1 style="font-size:2rem;font-weight:700;">单词测验</h1>
+        <p style="color:var(--text-secondary);margin-top:8px;">根据中文释义，选出正确的英文单词</p>
+      </div>
+
+      <div class="config-form">
+        <div class="config-row">
+          <div class="form-group">
+            <label class="form-label">每轮题目数量</label>
+            <select class="form-select" id="level-count">
+              <option value="5">5 题</option>
+              <option value="10" selected>10 题</option>
+              <option value="20">20 题</option>
+              <option value="30">30 题</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div style="text-align:center;margin-bottom:1rem;">
+        <button class="btn btn-primary btn-lg" onclick="startQuiz()">开始测验</button>
+      </div>
+
+      <!-- 历史记录 -->
+      <div id="history-section">
+        <h3 style="font-size:1rem;font-weight:600;margin-bottom:1rem;color:var(--text-secondary)">历史记录</h3>
+        <div id="history-list"><div class="loading"><div class="spinner"></div></div></div>
+      </div>
+    </div>
+
+    <!-- 答题界面 -->
+    <div id="quiz-panel" style="display:none;" class="card">
+      <div>
+        <div class="quiz-progress-info">
+          <span id="progress-text">第 1 / 10 题</span>
+          <span id="correct-text">正确: 0</span>
+        </div>
+        <div class="progress-bar" style="margin-bottom:1.5rem;">
+          <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+        </div>
+      </div>
+
+      <p style="text-align:center;color:var(--text-secondary);font-size:0.9rem;">选出以下中文对应的英文单词：</p>
+      <div class="quiz-translation" id="quiz-translation">—</div>
+
+      <div id="options-container" style="margin-top:1.5rem;"></div>
+
+      <div id="answer-detail" style="display:none;margin-top:1.5rem;padding:1.25rem;background:var(--bg-secondary);border-radius:var(--radius);">
+        <p style="font-weight:600;margin-bottom:0.75rem;">各选项详解：</p>
+        <div id="detail-content"></div>
+        <div style="text-align:center;margin-top:1rem;">
+          <button class="btn btn-primary" onclick="nextQuestion()">下一题 →</button>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:1rem;">
+        <button class="btn btn-secondary btn-sm" onclick="saveAndExit()">💾 保存进度</button>
+        <button class="btn btn-secondary btn-sm" onclick="exitQuiz()">退出</button>
+      </div>
+    </div>
+
+    <!-- 结果界面 -->
+    <div id="result-panel" style="display:none;" class="card">
+      <div class="result-panel">
+        <div class="result-score" id="result-score">0%</div>
+        <div class="result-label">本轮正确率</div>
+        <p id="result-detail" style="color:var(--text-secondary);margin-top:1rem;"></p>
+
+        <div class="wrong-list" id="wrong-list"></div>
+
+        <div style="margin-top:2rem;display:flex;gap:12px;justify-content:center;">
+          <button class="btn btn-primary btn-lg" onclick="resetQuiz()">再来一轮</button>
+          <a href="/words" class="btn btn-secondary btn-lg">查看单词本</a>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="/static/js/app.js"></script>
+<script>
+let quizData = null;
+let progressId = null;
+let currentIdx = 0;
+let correctCount = 0;
+let answered = false;
+
+// ---- 开始测验 ----
+async function startQuiz() {
+  const levelCount = parseInt(document.getElementById('level-count').value);
+  try {
+    const data = await API.post('/api/quiz/start', { level_count: levelCount });
+    quizData = data;
+    progressId = data.progress_id;
+    currentIdx = 0;
+    correctCount = 0;
+    showPanel('quiz');
+    renderQuestion();
+  } catch (e) {
+    Toast.error(e.message);
+  }
+}
+
+function showPanel(name) {
+  ['start', 'quiz', 'result'].forEach(p => {
+    document.getElementById(p + '-panel').style.display = p === name ? '' : 'none';
+  });
+}
+
+// ---- 渲染题目 ----
+function renderQuestion() {
+  if (!quizData || currentIdx >= quizData.questions.length) {
+    showResult();
+    return;
+  }
+
+  answered = false;
+  const q = quizData.questions[currentIdx];
+  const total = quizData.questions.length;
+
+  document.getElementById('progress-text').textContent = `第 ${currentIdx + 1} / ${total} 题`;
+  document.getElementById('correct-text').textContent = `正确: ${correctCount}`;
+  document.getElementById('progress-fill').style.width = `${(currentIdx / total) * 100}%`;
+  document.getElementById('quiz-translation').textContent = q.translation;
+  document.getElementById('answer-detail').style.display = 'none';
+
+  const letters = ['A', 'B', 'C', 'D'];
+  const container = document.getElementById('options-container');
+  container.innerHTML = q.options.map((opt, i) => `
+    <div class="quiz-option" onclick="selectOption(this, ${opt.word_id}, ${q.options.find(o=>o.is_correct).word_id}, ${i})" data-word-id="${opt.word_id}">
+      <div class="option-letter">${letters[i]}</div>
+      <div>
+        <div style="font-weight:600;font-size:1.05rem;">${opt.word}</div>
+      </div>
+      <button class="tts-btn" style="margin-left:auto" onclick="event.stopPropagation();TTS.play('${opt.word.replace(/'/g,"\\'")}',this)">${TTSIcon}</button>
+    </div>`).join('');
+}
+
+// ---- 选择答案 ----
+async function selectOption(el, wordId, correctWordId, optIdx) {
+  if (answered) return;
+  answered = true;
+
+  const isCorrect = wordId === correctWordId;
+  const q = quizData.questions[currentIdx];
+
+  // 标记选项颜色
+  document.querySelectorAll('.quiz-option').forEach(opt => {
+    const wid = parseInt(opt.dataset.wordId);
+    if (wid === correctWordId) opt.classList.add('correct');
+    else if (opt === el) opt.classList.add('wrong');
+    opt.style.pointerEvents = 'none';
+  });
+
+  if (isCorrect) {
+    correctCount++;
+    // 自动跳转下一题
+    setTimeout(() => nextQuestion(), 900);
+  } else {
+    // 展示详解
+    showDetail(q);
+  }
+
+  // 提交答案到后端
+  try {
+    await API.post('/api/quiz/answer', {
+      progress_id: progressId,
+      question_index: currentIdx,
+      selected_word_id: wordId,
+      correct_word_id: correctWordId,
+    });
+  } catch {}
+}
+
+function showDetail(q) {
+  const container = document.getElementById('detail-content');
+  container.innerHTML = q.options.map(opt => `
+    <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:10px;padding:10px;border-radius:var(--radius);background:${opt.is_correct ? 'rgba(48,209,88,0.08)' : 'var(--bg-primary)'};">
+      <span style="font-weight:700;color:${opt.is_correct ? 'var(--success)' : 'var(--text-secondary)'}">${opt.word}</span>
+      <span style="color:var(--text-secondary);font-size:0.9rem;">${opt.translation}</span>
+      <button class="tts-btn" style="margin-left:auto;flex-shrink:0" onclick="TTS.play('${opt.word.replace(/'/g,"\\'")}',this)">${TTSIcon}</button>
+    </div>`).join('');
+  document.getElementById('answer-detail').style.display = '';
+}
+
+function nextQuestion() {
+  currentIdx++;
+  if (currentIdx >= quizData.questions.length) {
+    showResult();
+  } else {
+    renderQuestion();
+  }
+}
+
+// ---- 结果 ----
+function showResult() {
+  const total = quizData.questions.length;
+  const accuracy = total > 0 ? Math.round(correctCount / total * 100) : 0;
+  document.getElementById('result-score').textContent = accuracy + '%';
+  document.getElementById('result-detail').textContent = `答对 ${correctCount} 题，共 ${total} 题`;
+
+  // 查找错题列表
+  const wrongIds = [];
+  quizData.questions.forEach(q => {
+    q.options.forEach(opt => {
+      if (opt.is_correct && sessionStorage.getItem(`ans_${q.index}`) !== String(opt.word_id)) {
+        // simplified wrong tracking from server
+      }
+    });
+  });
+
+  showPanel('result');
+  loadHistory();
+}
+
+async function saveAndExit() {
+  try {
+    await API.post('/api/quiz/save', { progress_id: progressId });
+    Toast.success('进度已保存');
+  } catch {}
+  showPanel('start');
+}
+
+function exitQuiz() {
+  if (confirm('确定退出本轮测验？进度将不会保存。')) {
+    showPanel('start');
+  }
+}
+
+function resetQuiz() {
+  showPanel('start');
+}
+
+// ---- 历史记录 ----
+async function loadHistory() {
+  try {
+    const data = await API.get('/api/quiz/history');
+    const el = document.getElementById('history-list');
+    if (data.length === 0) {
+      el.innerHTML = '<div class="empty-state"><p>暂无答题记录</p></div>';
+      return;
+    }
+    el.innerHTML = `<div class="table-container"><table>
+      <thead><tr><th>时间</th><th>总题数</th><th>正确</th><th>正确率</th></tr></thead>
+      <tbody>
+        ${data.slice(0, 10).map(h => `
+        <tr>
+          <td>${h.date}</td>
+          <td>${h.total}</td>
+          <td>${h.correct}</td>
+          <td>
+            <span class="badge ${h.accuracy_rate >= 80 ? 'badge-green' : h.accuracy_rate >= 60 ? 'badge-orange' : 'badge-red'}">
+              ${h.accuracy_rate}%
+            </span>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>`;
+  } catch {}
+}
+
+loadHistory();
+</script>
+</body>
+</html>

@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>阅读理解 - 英语学习助手</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+.reading-layout { display:grid;grid-template-columns:1fr 340px;gap:1.5rem;align-items:start; }
+@media(max-width:900px){.reading-layout{grid-template-columns:1fr;}}
+.passage-box { line-height:1.9;font-size:1rem;color:var(--text-primary);background:var(--bg-secondary);border-radius:var(--radius);padding:1.5rem; }
+.reading-option { display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:2px solid var(--border-light);border-radius:var(--radius);cursor:pointer;transition:var(--transition);margin-bottom:8px; }
+.reading-option:hover { border-color:var(--accent);background:var(--accent-light); }
+.reading-option.selected { border-color:var(--accent);background:var(--accent-light); }
+.reading-option.correct { border-color:var(--success);background:rgba(48,209,88,0.1); }
+.reading-option.wrong { border-color:var(--error);background:rgba(255,69,58,0.1); }
+.q-block { margin-bottom:1.75rem; }
+.q-text { font-weight:600;margin-bottom:0.75rem;font-size:0.95rem; }
+.difficulty-btn { padding:8px 20px;border-radius:20px;border:1.5px solid var(--border);background:none;font-size:0.85rem;cursor:pointer;transition:var(--transition); }
+.difficulty-btn.active,.difficulty-btn:hover { border-color:var(--accent);color:var(--accent);background:var(--accent-light); }
+.feedback-box { background:var(--bg-secondary);border-radius:var(--radius-lg);padding:1.5rem;margin-top:1.5rem;white-space:pre-wrap;font-size:0.9rem;line-height:1.7;color:var(--text-secondary); }
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="navbar-brand" href="/">
+    <svg viewBox="0 0 28 28" fill="none"><rect width="28" height="28" rx="8" fill="#0071e3"/><path d="M8 20L11.5 8h5L20 20h-3l-.7-2.5h-4.6L11 20H8zm4.3-5h3.4l-1.7-6-1.7 6z" fill="white"/></svg>
+    英语学习助手
+  </a>
+  <ul class="navbar-nav">
+    <li><a href="/">首页</a></li>
+    <li><a href="/words">单词管理</a></li>
+    <li><a href="/quiz">单词测验</a></li>
+    <li><a href="/reading">阅读理解</a></li>
+    <li><a href="/settings">设置</a></li>
+  </ul>
+</nav>
+
+<div class="main-content page-enter">
+
+  <!-- 配置生成面板 -->
+  <div id="gen-panel" class="card">
+    <div class="card-header">
+      <h1 class="card-title">AI 阅读理解</h1>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1.5rem;">
+      <div class="form-group">
+        <label class="form-label">文章字数</label>
+        <select class="form-select" id="word-limit">
+          <option value="100">约 100 词</option>
+          <option value="200" selected>约 200 词</option>
+          <option value="300">约 300 词</option>
+          <option value="400">约 400 词</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">难度级别</label>
+        <div style="display:flex;gap:8px;margin-top:4px;">
+          <button class="difficulty-btn" data-level="easy" onclick="setDifficulty('easy',this)">初级</button>
+          <button class="difficulty-btn active" data-level="medium" onclick="setDifficulty('medium',this)">中级</button>
+          <button class="difficulty-btn" data-level="hard" onclick="setDifficulty('hard',this)">高级</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">主题（可选）</label>
+        <input class="form-input" id="topic-input" placeholder="e.g. 科技、环境、文化...">
+      </div>
+    </div>
+    <div style="display:flex;gap:12px;align-items:center;margin-top:1rem;">
+      <button class="btn btn-primary btn-lg" onclick="generateReading()" id="gen-btn">✨ 生成文章</button>
+      <span id="gen-hint" style="color:var(--text-tertiary);font-size:0.85rem;"></span>
+    </div>
+  </div>
+
+  <!-- 文章答题面板 -->
+  <div id="reading-panel" style="display:none;">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title" id="reading-title">文章标题</h2>
+        <div style="display:flex;gap:8px;">
+          <button class="tts-btn" id="passage-tts-btn" style="width:auto;padding:0 12px;border-radius:20px;gap:6px;" onclick="playPassage()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg> 朗读全文
+          </button>
+          <button class="btn btn-secondary btn-sm" onclick="toggleTranslation()">显示译文</button>
+          <button class="btn btn-secondary btn-sm" onclick="resetReading()">重新生成</button>
+        </div>
+      </div>
+
+      <div class="reading-layout">
+        <!-- 左：文章 -->
+        <div>
+          <div class="passage-box" id="passage-text"></div>
+          <div id="passage-translation" style="display:none;background:var(--bg-tertiary);border-radius:var(--radius);padding:1.25rem;margin-top:1rem;font-size:0.9rem;color:var(--text-secondary);line-height:1.8;"></div>
+        </div>
+
+        <!-- 右：题目区域 -->
+        <div>
+          <!-- 答题进度 -->
+          <div id="progress-bar" style="margin-bottom:1rem;">
+            <div style="display:flex;justify-content:space-between;font-size:0.85rem;color:var(--text-secondary);margin-bottom:6px;">
+              <span id="progress-text">第 1 题</span>
+              <span id="progress-count">0 / 0 题</span>
+            </div>
+            <div style="height:6px;background:var(--bg-tertiary);border-radius:3px;overflow:hidden;">
+              <div id="progress-fill" style="height:100%;background:var(--accent);transition:width 0.3s;width:0%;border-radius:3px;"></div>
+            </div>
+          </div>
+
+          <!-- 单题区域 -->
+          <div id="question-area"></div>
+
+          <!-- 答题导航 -->
+          <div id="nav-buttons" style="margin-top:1.5rem;">
+            <button class="btn btn-secondary" id="prev-btn" onclick="prevQuestion()" style="display:none;">← 上一题</button>
+            <button class="btn btn-primary" id="next-btn" onclick="nextQuestion()" style="display:none;">下一题 →</button>
+            <button class="btn btn-primary" id="submit-btn" onclick="submitAnswers()" style="display:none;">提交答案</button>
+          </div>
+
+          <!-- 得分展示 -->
+          <div id="score-box" style="display:none;text-align:center;padding:1.5rem;">
+            <div style="font-size:2.5rem;font-weight:700;color:var(--accent)" id="score-val">0%</div>
+            <div style="color:var(--text-secondary);margin-top:4px" id="score-detail"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI 反馈 -->
+      <div id="feedback-section" style="display:none;">
+        <h3 style="font-size:1rem;font-weight:600;margin-bottom:0.75rem;">📝 AI 评测反馈</h3>
+        <div class="feedback-box" id="feedback-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 历史记录 -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">历史记录</h2>
+    </div>
+    <div id="reading-history"><div class="loading"><div class="spinner"></div></div></div>
+  </div>
+
+</div>
+
+<script src="/static/js/app.js"></script>
+<script>
+let currentDifficulty = 'medium';
+let currentReading = null;
+let userAnswers = {};
+let submitted = false;
+let currentQuestionIndex = 0;  // 当前题目索引
+
+const TTSIconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>`;
+
+function setDifficulty(level, btn) {
+  currentDifficulty = level;
+  document.querySelectorAll('.difficulty-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// ---- 生成文章 ----
+async function generateReading() {
+  const btn = document.getElementById('gen-btn');
+  const hint = document.getElementById('gen-hint');
+  btn.disabled = true;
+  btn.textContent = '⏳ 生成中...';
+  hint.textContent = 'AI 正在生成文章，请稍候（约 10-20 秒）…';
+
+  const payload = {
+    difficulty: currentDifficulty,
+    word_limit: parseInt(document.getElementById('word-limit').value),
+    topic: document.getElementById('topic-input').value.trim(),
+  };
+
+  try {
+    const data = await API.post('/api/reading/generate', payload);
+    currentReading = data;
+    userAnswers = {};
+    submitted = false;
+    currentQuestionIndex = 0;
+    renderReading(data);
+    document.getElementById('gen-panel').style.display = 'none';
+    document.getElementById('reading-panel').style.display = '';
+    // 从第一题开始
+    showQuestion(0);
+    loadHistory();
+    Toast.success('文章生成成功！');
+  } catch (e) {
+    Toast.error(e.message);
+    hint.textContent = '';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✨ 生成文章';
+  }
+}
+
+function renderReading(data) {
+  document.getElementById('reading-title').textContent = data.title || '英语短文';
+  document.getElementById('passage-text').textContent = data.passage;
+  document.getElementById('passage-translation').textContent = data.passage_translation || '';
+  document.getElementById('passage-translation').style.display = 'none';
+  document.getElementById('score-box').style.display = 'none';
+  document.getElementById('feedback-section').style.display = 'none';
+
+  // 初始化 TTS 按钮
+  document.getElementById('passage-tts-btn').innerHTML = TTSIconSvg + ' 朗读全文';
+
+  // 初始化导航按钮
+  document.getElementById('prev-btn').style.display = 'none';
+  document.getElementById('next-btn').style.display = 'none';
+  document.getElementById('submit-btn').style.display = 'none';
+
+  // 更新进度
+  updateProgress();
+}
+
+// ---- 逐题显示 ----
+function showQuestion(index) {
+  if (!currentReading || submitted) return;
+
+  const questions = currentReading.questions;
+  if (index < 0 || index >= questions.length) return;
+
+  currentQuestionIndex = index;
+  const q = questions[index];
+  const letters = ['A', 'B', 'C', 'D'];
+
+  // 渲染当前题目
+  const area = document.getElementById('question-area');
+  area.innerHTML = `
+    <div class="q-block">
+      <div class="q-text">${index + 1}. ${q.question}</div>
+      ${q.options.map((opt, oi) => `
+        <div class="reading-option ${userAnswers[q.id] === letters[oi] ? 'selected' : ''}"
+             data-qid="${q.id}" data-answer="${letters[oi]}"
+             onclick="selectAnswer(${q.id},'${letters[oi]}',this)">
+          <span style="font-weight:600;color:var(--text-secondary);flex-shrink:0">${letters[oi]}.</span>
+          <span>${opt.substring(3)}</span>
+        </div>`).join('')}
+    </div>`;
+
+  // 更新进度
+  updateProgress();
+
+  // 更新导航按钮
+  const prevBtn = document.getElementById('prev-btn');
+  const nextBtn = document.getElementById('next-btn');
+  const submitBtn = document.getElementById('submit-btn');
+
+  // 上一题按钮
+  prevBtn.style.display = index > 0 ? '' : 'none';
+
+  // 下一题 / 提交按钮
+  const answeredCount = Object.keys(userAnswers).length;
+  const isLastQuestion = index === questions.length - 1;
+
+  if (isLastQuestion && answeredCount === questions.length) {
+    // 全部答完，显示提交按钮
+    nextBtn.style.display = 'none';
+    submitBtn.style.display = '';
+  } else if (isLastQuestion) {
+    // 最后一题但未全部答完
+    nextBtn.style.display = 'none';
+    submitBtn.style.display = 'none';
+  } else {
+    // 非最后一题，显示下一题
+    nextBtn.style.display = '';
+    submitBtn.style.display = 'none';
+    // 下一题按钮：只有回答了当前题才能点
+    nextBtn.disabled = !userAnswers[q.id];
+    nextBtn.style.opacity = userAnswers[q.id] ? '1' : '0.5';
+  }
+}
+
+function updateProgress() {
+  if (!currentReading) return;
+  const questions = currentReading.questions;
+  const answered = Object.keys(userAnswers).length;
+  const total = questions.length;
+  const current = currentQuestionIndex + 1;
+
+  document.getElementById('progress-text').textContent = `第 ${current} 题`;
+  document.getElementById('progress-count').textContent = `${answered} / ${total} 题`;
+  document.getElementById('progress-fill').style.width = `${(answered / total) * 100}%`;
+}
+
+function prevQuestion() {
+  showQuestion(currentQuestionIndex - 1);
+}
+
+function nextQuestion() {
+  if (!currentReading) return;
+  const questions = currentReading.questions;
+  const q = questions[currentQuestionIndex];
+
+  // 必须先回答当前题
+  if (!userAnswers[q.id]) {
+    Toast.error('请先回答当前题目');
+    return;
+  }
+
+  if (currentQuestionIndex < questions.length - 1) {
+    showQuestion(currentQuestionIndex + 1);
+  }
+}
+
+function selectAnswer(qid, answer, el) {
+  if (submitted) return;
+  userAnswers[qid] = answer;
+
+  // 清除同组其他选中
+  document.querySelectorAll(`.reading-option[data-qid="${qid}"]`).forEach(o => {
+    o.classList.remove('selected');
+  });
+  el.classList.add('selected');
+
+  // 更新下一题按钮状态
+  const nextBtn = document.getElementById('next-btn');
+  if (nextBtn.style.display !== 'none') {
+    nextBtn.disabled = false;
+    nextBtn.style.opacity = '1';
+  }
+
+  // 如果不是最后一题，自动跳到下一题
+  if (currentReading && currentQuestionIndex < currentReading.questions.length - 1) {
+    setTimeout(() => {
+      showQuestion(currentQuestionIndex + 1);
+    }, 300); // 延迟300ms让用户看到选择效果
+  } else {
+    // 最后一题，刷新按钮状态
+    updateProgress();
+    const questions = currentReading.questions;
+    const answeredCount = Object.keys(userAnswers).length;
+    if (answeredCount === questions.length) {
+      document.getElementById('next-btn').style.display = 'none';
+      document.getElementById('submit-btn').style.display = '';
+    }
+  }
+}
+
+function toggleTranslation() {
+  const t = document.getElementById('passage-translation');
+  t.style.display = t.style.display === 'none' ? '' : 'none';
+}
+
+function playPassage() {
+  const text = document.getElementById('passage-text').textContent;
+  const btn = document.getElementById('passage-tts-btn');
+  TTS.play(text, btn);
+}
+
+// ---- 提交答案 ----
+async function submitAnswers() {
+  if (!currentReading) return;
+  const questions = currentReading.questions;
+
+  // 检查是否全部作答
+  const unanswered = questions.filter(q => !userAnswers[q.id]);
+  if (unanswered.length > 0) {
+    Toast.error(`还有 ${unanswered.length} 道题未作答`);
+    return;
+  }
+
+  submitted = true;
+
+  // 隐藏导航按钮和进度条
+  document.getElementById('nav-buttons').style.display = 'none';
+  document.getElementById('progress-bar').style.display = 'none';
+
+  // 显示所有题目和答案
+  const area = document.getElementById('question-area');
+  const letters = ['A', 'B', 'C', 'D'];
+  area.innerHTML = questions.map((q, qi) => `
+    <div class="q-block" id="q-block-${q.id}">
+      <div class="q-text">${qi + 1}. ${q.question}</div>
+      ${q.options.map((opt, oi) => {
+        const ans = letters[oi];
+        const isUserAnswer = userAnswers[q.id] === ans;
+        const isCorrect = q.correct_answer === ans;
+        let cls = 'reading-option';
+        if (isCorrect) cls += ' correct';
+        else if (isUserAnswer) cls += ' wrong';
+        return `<div class="${cls}" style="pointer-events:none;">
+          <span style="font-weight:600;color:var(--text-secondary);flex-shrink:0">${ans}.</span>
+          <span>${opt.substring(3)}</span>
+        </div>`;
+      }).join('')}
+    </div>`).join('');
+
+  try {
+    const res = await API.post('/api/reading/submit', {
+      id: currentReading.id,
+      answers: userAnswers,
+    });
+
+    document.getElementById('score-val').textContent = res.accuracy + '%';
+    document.getElementById('score-detail').textContent = `答对 ${res.correct_count} / ${res.total_questions} 题`;
+    document.getElementById('score-box').style.display = '';
+
+    if (res.ai_feedback) {
+      document.getElementById('feedback-content').textContent = res.ai_feedback;
+      document.getElementById('feedback-section').style.display = '';
+    }
+    Toast.success('提交成功！');
+  } catch (e) {
+    Toast.error(e.message);
+    submitted = false;
+    showQuestion(currentQuestionIndex);
+  }
+}
+
+function resetReading() {
+  currentReading = null;
+  userAnswers = {};
+  submitted = false;
+  currentQuestionIndex = 0;
+  document.getElementById('reading-panel').style.display = 'none';
+  document.getElementById('gen-panel').style.display = '';
+}
+
+// ---- 历史记录 ----
+async function loadHistory() {
+  try {
+    const data = await API.get('/api/reading/history');
+    const el = document.getElementById('reading-history');
+    if (data.length === 0) {
+      el.innerHTML = '<div class="empty-state"><p>暂无阅读记录，快去生成一篇吧！</p></div>';
+      return;
+    }
+    el.innerHTML = data.map(r => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border-light);">
+        <div>
+          <div style="font-size:0.9rem;">${r.passage_preview}</div>
+          <div style="font-size:0.8rem;color:var(--text-tertiary);margin-top:4px;">
+            <span class="badge badge-${r.difficulty === 'easy' ? 'green' : r.difficulty === 'medium' ? 'blue' : 'orange'}">${'{easy:"初级",medium:"中级",hard:"高级"}[r.difficulty]'}</span>
+            <span style="margin-left:8px">${r.created_at}</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0;">
+          ${r.has_answers ? '<span class="badge badge-green">已作答</span>' : ''}
+          <button class="btn btn-secondary btn-sm" onclick="loadRecord(${r.id})">查看</button>
+        </div>
+      </div>`).join('');
+  } catch {}
+}
+
+async function loadRecord(id) {
+  try {
+    const data = await API.get(`/api/reading/${id}`);
+    currentReading = data;
+    submitted = false;
+    userAnswers = {};
+    currentQuestionIndex = 0;
+    renderReading(data);
+    document.getElementById('gen-panel').style.display = 'none';
+    document.getElementById('reading-panel').style.display = '';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    if (data.ai_feedback) {
+      submitted = true;
+      // 显示所有题目和答案（已完成模式）
+      const area = document.getElementById('question-area');
+      document.getElementById('progress-bar').style.display = 'none';
+      document.getElementById('nav-buttons').style.display = 'none';
+      area.innerHTML = data.questions.map((q, qi) => {
+        const correctAns = q.correct_answer;
+        const userAns = data.user_answers ? data.user_answers[q.id] : '';
+        const letters = ['A', 'B', 'C', 'D'];
+        return `
+          <div class="q-block" id="q-block-${q.id}">
+            <div class="q-text">${qi + 1}. ${q.question}</div>
+            ${q.options.map((opt, oi) => {
+              const ans = letters[oi];
+              let cls = 'reading-option';
+              if (ans === correctAns) cls += ' correct';
+              else if (ans === userAns) cls += ' wrong';
+              return `<div class="${cls}" style="pointer-events:none;">
+                <span style="font-weight:600;color:var(--text-secondary);flex-shrink:0">${ans}.</span>
+                <span>${opt.substring(3)}</span>
+              </div>`;
+            }).join('')}
+          </div>`;
+      }).join('');
+
+      document.getElementById('score-box').style.display = '';
+      document.getElementById('feedback-content').textContent = data.ai_feedback;
+      document.getElementById('feedback-section').style.display = '';
+    } else {
+      showQuestion(0);
+    }
+  } catch (e) {
+    Toast.error(e.message);
+  }
+}
+
+loadHistory();
+</script>
+</body>
+</html>
